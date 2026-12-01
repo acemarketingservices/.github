@@ -25,7 +25,16 @@ jobs:
           [ -f "$RUNNER_TEMP/profile-stats.svg" ] || exit 0
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch profile-stats
+          remote_status=0
+          git ls-remote --exit-code --heads origin profile-stats >/dev/null || remote_status=$?
+          if [ "$remote_status" -eq 0 ]; then
+            git fetch origin +refs/heads/profile-stats:refs/remotes/origin/profile-stats
+            git switch -C profile-stats refs/remotes/origin/profile-stats
+          elif [ "$remote_status" -eq 2 ]; then
+            git switch --orphan profile-stats
+          else
+            exit "$remote_status"
+          fi
           cp "$RUNNER_TEMP/profile-stats.svg" profile-stats.svg
           git add profile-stats.svg
           git diff --cached --quiet && exit 0

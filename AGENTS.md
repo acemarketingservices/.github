@@ -12,3 +12,6 @@ workflows. Anything written here is visible to everyone.
 - Every change goes through a pull request reviewed under `CODEOWNERS`.
 - Ace's full working standard lives in the private shared agent kit and is
   installed in each private repository.
+- Profile copy, workflow text and pull request text go through Ace's two
+  writing checks, in order: `simple-english`, then `humanizer`. Keep the
+  text plain and free of AI phrasing.

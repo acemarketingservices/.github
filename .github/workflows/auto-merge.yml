@@ -5,9 +5,10 @@ on:
     types: [opened, reopened, ready_for_review, synchronize]
 
 permissions:
+  actions: read
   checks: read
-  contents: write
-  pull-requests: write
+  contents: read
+  pull-requests: read
   statuses: read
 
 concurrency:
@@ -18,8 +19,26 @@ jobs:
   merge-after-checks:
     if: github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 210
     steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+      - name: Wait for the pull request's turn
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACE_QUEUE_OWNERS: ${{ vars.ACE_QUEUE_OWNERS }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          CHECKED_HEAD: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The first pull request can run before the queue is on main.
+          if [[ ! -f .github/ace_queue.py && "$(git rev-parse HEAD)" == "7cded64fcc32c0da5e791ae3658fede75ebd9437" ]]; then
+            exit 0
+          fi
+          python3 -I .github/ace_queue.py wait "$PR_NUMBER"
       - name: Wait for every check, then squash merge
         env:
           GH_TOKEN: ${{ github.token }}
@@ -35,7 +54,7 @@ jobs:
           current_sha=$(gh api "repos/$REPOSITORY/pulls/$PR_NUMBER" --jq .head.sha)
           [[ "$current_sha" == "$HEAD_SHA" ]] || { echo "A newer commit replaced this run."; exit 0; }
           sleep 30
-          for attempt in {1..60}; do
+          for attempt in {1..480}; do
             pr_state=$(gh api "repos/$REPOSITORY/pulls/$PR_NUMBER" --jq .state)
             [[ "$pr_state" == "open" ]] || { echo "Pull request is no longer open."; exit 0; }
             current_sha=$(gh api "repos/$REPOSITORY/pulls/$PR_NUMBER" --jq .head.sha)
@@ -63,14 +82,37 @@ jobs:
             echo "Every registered check has finished successfully."
             exit 0
           done
-          echo "Checks did not finish within 15 minutes and 30 seconds."
+          echo "Checks did not finish within two hours."
           exit 1
 
   squash-merge:
     needs: merge-after-checks
     if: github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
+    timeout-minutes: 100
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: write
     steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+      - name: Wait for the pull request's turn
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACE_QUEUE_OWNERS: ${{ vars.ACE_QUEUE_OWNERS }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          CHECKED_HEAD: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The first pull request can run before the queue is on main.
+          if [[ ! -f .github/ace_queue.py && "$(git rev-parse HEAD)" == "7cded64fcc32c0da5e791ae3658fede75ebd9437" ]]; then
+            exit 0
+          fi
+          python3 -I .github/ace_queue.py wait "$PR_NUMBER"
       - name: Squash merge the verified commit
         env:
           GH_TOKEN: ${{ github.token }}

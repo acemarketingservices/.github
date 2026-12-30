@@ -1,0 +1,51 @@
+name: Ace Queue
+run-name: Ace Queue ${{ inputs.command }} ${{ inputs.target }}
+
+# An authorized request can take its turn while the receipt is still queued.
+# The checks verify its owner and target independently. Finishes must succeed.
+on:
+  workflow_dispatch:
+    inputs:
+      command:
+        description: Give one change priority, end your request, or read the current order
+        type: choice
+        options: [status, claim, finish]
+        default: status
+        required: true
+      target:
+        description: Pull request number for claim, original run ID for finish, or 0 for status
+        type: string
+        required: true
+        default: '0'
+
+permissions:
+  actions: read
+  contents: read
+  pull-requests: read
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Accept only a fresh request on main
+        env:
+          ORIGINAL: ${{ github.actor }}
+          CALLER: ${{ github.triggering_actor }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$ORIGINAL" = "$CALLER"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          sparse-checkout: .github
+          persist-credentials: false
+      - name: Check queue behavior offline
+        run: python3 -BI .github/test_ace_queue.py
+      - name: Verify the request
+        env:
+          ACE_QUEUE_OWNERS: ${{ vars.ACE_QUEUE_OWNERS }}
+          GH_TOKEN: ${{ github.token }}
+          COMMAND: ${{ inputs.command }}
+          TARGET: ${{ inputs.target }}
+        run: python3 -I .github/ace_queue.py record "$COMMAND" "$TARGET"

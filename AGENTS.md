@@ -16,6 +16,18 @@ workflows. Anything written here is visible to everyone.
   writing checks, in order: `simple-english`, then `humanizer`. Keep the
   text plain and free of AI phrasing.
 
+## Test every workflow until it works
+
+This covers every new or changed workflow and script in this repository.
+
+1. Run each one the way it will really run and read its result. A saved file or a passing syntax
+   check is only a start.
+2. A test run must not publish, message anyone, delete anything or change access. Use a dry run or a
+   test branch.
+3. If it fails, fix the cause and run the same test again until it passes.
+4. For a scheduled or triggered workflow, read one run it started by itself before calling it done.
+5. If it was not tested or still fails, say so in the pull request.
+
 ## Ace Queue
 
 Use Ace Queue to request priority for your own pull request. Run
